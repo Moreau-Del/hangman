@@ -12,9 +12,10 @@ public class DialogueManagerTest {
         WordRepository repository = new WordRepository();
         GameFactory gameFactory = new GameFactory(repository);
         CommandParser commandParser = new CommandParser();
+        MessageFormatter messageFormatter = new MessageFormatter();
 
         DialogueManager manager =
-                new DialogueManager(gameFactory, commandParser);
+                new DialogueManager(gameFactory, commandParser, messageFormatter);
 
         Dialogue first = manager.getDialogue("alice");
         Dialogue second = manager.getDialogue("alice");
@@ -28,9 +29,10 @@ public class DialogueManagerTest {
         WordRepository repository = new WordRepository();
         GameFactory gameFactory = new GameFactory(repository);
         CommandParser commandParser = new CommandParser();
+        MessageFormatter messageFormatter = new MessageFormatter();
 
         DialogueManager manager =
-                new DialogueManager(gameFactory, commandParser);
+                new DialogueManager(gameFactory, commandParser, messageFormatter);
 
         Dialogue alice = manager.getDialogue("alice");
         Dialogue bob = manager.getDialogue("bob");
@@ -44,9 +46,10 @@ public class DialogueManagerTest {
         WordRepository repository = new WordRepository();
         GameFactory gameFactory = new GameFactory(repository);
         CommandParser commandParser = new CommandParser();
+        MessageFormatter messageFormatter = new MessageFormatter();
 
         DialogueManager manager =
-                new DialogueManager(gameFactory, commandParser);
+                new DialogueManager(gameFactory, commandParser, messageFormatter);
 
         Dialogue alice = manager.getDialogue("alice");
         Dialogue bob = manager.getDialogue("bob");

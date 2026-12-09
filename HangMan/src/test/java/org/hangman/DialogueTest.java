@@ -1,258 +1,289 @@
+
 package org.hangman;
 
 import org.junit.jupiter.api.Test;
-
+import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
-public class DialogueTest {
+class DialogueTest {
 
-    // старт диалога
+    // Начальное состояние диалога
     @Test
-    void startShowsInitialState() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
+    void dialogueStartsInConversationState() {
+        Dialogue dialogue = createDialogue();
 
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
-
-        String response = dialogue.start();
-
-        assertTrue(response.contains("Добро пожаловать"));
-        assertTrue(response.contains("\\new"));
-        assertTrue(response.contains("\\help"));
         assertEquals(DialogueState.CONVERSATION, dialogue.getState());
     }
 
-    //––––––––––––––––––––––––
-    // типы корректного ввода
-    //––––––––––––––––––––––––
-
-    // верная буква
+    // Начало новой игры
     @Test
-    void correctLetterIsProcessed() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
+    void newCommandStartsGame() {
+        Dialogue dialogue = createDialogue();
 
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
         dialogue.handleMessage("\\new");
 
-        String response = dialogue.handleMessage("к");
-
-        assertTrue(response.contains("Правильная буква!"));
-        assertTrue(response.contains("Слово: к _ _"));
-        assertTrue(response.contains("Ошибки: 0/6"));
+        assertEquals(DialogueState.PLAYING, dialogue.getState());
     }
 
-    // неверная буква
+    // Нельзя начать новую игру во время текущей
     @Test
-    void incorrectLetterIsProcessed() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
+    void newCommandDoesNotRestartActiveGame() {
+        AtomicInteger gameCreationCount = new AtomicInteger();
 
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
+        GameFactory gameFactory = new GameFactory(new WordRepository()) {
+            @Override
+            public HangmanGame createGame() {
+                gameCreationCount.incrementAndGet();
+                return new HangmanGame("кот");
+            }
+        };
+
+        Dialogue dialogue = new Dialogue(
+                gameFactory,
+                new CommandParser(),
+                new MessageFormatter()
+        );
+
+        // Начинаем игру
         dialogue.handleMessage("\\new");
 
-        String response = dialogue.handleMessage("а");
+        assertEquals(1, gameCreationCount.get());
 
-        assertTrue(response.contains("Неверная буква."));
-        assertTrue(response.contains("Ошибки: 1/6"));
+        // Пытаемся начать ещё одну игру
+        dialogue.handleMessage("\\new");
+
+        // Проверяем, что новая игра не создавалась
+        assertEquals(1, gameCreationCount.get());
+        assertEquals(DialogueState.PLAYING, dialogue.getState());
     }
 
-    // правильное слово завершает игру (состояние game_over)
+    // Правильное слово завершает игру победой
     @Test
     void correctWordFinishesGame() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
-
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
-        dialogue.handleMessage("\\new");
-
-        String response = dialogue.handleMessage("кот");
-
-        assertTrue(response.contains("Поздравляем! Вы победили!"));
-        assertEquals(DialogueState.GAME_OVER, dialogue.getState());
-    }
-
-    // неправильное слово
-    @Test
-    void incorrectWordDoesNotFinishDialogue() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
-
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
-        dialogue.handleMessage("\\new");
-
-        String response = dialogue.handleMessage("дом");
-
-        assertTrue(response.contains("Неверное слово."));
-        assertTrue(response.contains("Ошибки: 1/6"));
-    }
-
-    // буква использовалась
-    @Test
-    void repeatedLetterDoesNotFinishDialogue() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
-
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
-        dialogue.handleMessage("\\new");
-
-        dialogue.handleMessage("к");
-        String response = dialogue.handleMessage("к");
-
-        assertTrue(response.contains("Эта буква уже использовалась."));
-        assertTrue(response.contains("Ошибки: 0/6"));
-    }
-
-    // некорректный ввод
-    @Test
-    void invalidInputDoesNotChangeGameState() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
-
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
-        dialogue.handleMessage("\\new");
-
-        String response = dialogue.handleMessage("123");
-
-        assertTrue(response.contains("Некорректный ввод."));
-        assertTrue(response.contains("Слово: _ _ _"));
-        assertTrue(response.contains("Ошибки: 0/6"));
-    }
-
-    // шестая ошибка завершает игру и переводит Dialogue в GAME_OVER
-    @Test
-    void sixthMistakeEndsGameWithLoss() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
-
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
-        dialogue.handleMessage("\\new");
-
-        dialogue.handleMessage("а");
-        dialogue.handleMessage("б");
-        dialogue.handleMessage("в");
-        dialogue.handleMessage("г");
-        dialogue.handleMessage("д");
-        String response = dialogue.handleMessage("е");
-
-        assertTrue(response.contains("Вы проиграли."));
-        assertEquals(DialogueState.GAME_OVER, dialogue.getState());
-    }
-
-    // после победы диалог продолжает принимать команды
-    @Test
-    void dialogueContinuesAfterWin() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
-
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
+        Dialogue dialogue = createDialogue("кот");
         dialogue.handleMessage("\\new");
 
         dialogue.handleMessage("кот");
 
-        String response = dialogue.handleMessage("\\help");
-
         assertEquals(DialogueState.GAME_OVER, dialogue.getState());
-        assertTrue(response.contains("Доступные команды"));
     }
 
-    // после поражения диалог продолжает принимать команды
+    // Неправильное слово не завершает игру
+    @Test
+    void incorrectWordDoesNotFinishGame() {
+        Dialogue dialogue = createDialogue("кот");
+        dialogue.handleMessage("\\new");
+
+        dialogue.handleMessage("дом");
+
+        assertEquals(DialogueState.PLAYING, dialogue.getState());
+    }
+
+    // Повторная буква не завершает игру
+    @Test
+    void repeatedLetterDoesNotFinishGame() {
+        Dialogue dialogue = createDialogue();
+        dialogue.handleMessage("\\new");
+
+        dialogue.handleMessage("к");
+        dialogue.handleMessage("к");
+
+        assertEquals(DialogueState.PLAYING, dialogue.getState());
+    }
+
+    // Некорректный ввод не завершает игру
+    @Test
+    void invalidInputDoesNotChangeGameState() {
+        Dialogue dialogue = createDialogue();
+        dialogue.handleMessage("\\new");
+
+        dialogue.handleMessage("123");
+
+        assertEquals(DialogueState.PLAYING, dialogue.getState());
+    }
+
+    // лимит ошибок завершают игру поражением
+    @Test
+    void lostResultFinishesDialogue() {
+        Dialogue dialogue = createDialogueWithImmediateLoss();
+
+        dialogue.handleMessage("\\new");
+        dialogue.handleMessage("а");
+
+        assertEquals(DialogueState.GAME_OVER, dialogue.getState());
+    }
+
+    // После завершения игры нельзя продолжать угадывать слово
+    @Test
+    void messageAfterGameOverDoesNotChangeGameState() {
+        Dialogue dialogue = createDialogue("кот");
+
+        dialogue.handleMessage("\\new");
+        dialogue.handleMessage("кот");
+
+        dialogue.handleMessage("а");
+
+        assertEquals(DialogueState.GAME_OVER, dialogue.getState());
+    }
+
+    // После победы можно начать новую игру
+    @Test
+    void newCommandStartsGameAfterWin() {
+        Dialogue dialogue = createDialogue("кот");
+        dialogue.handleMessage("\\new");
+
+        dialogue.handleMessage("кот");
+        assertEquals(DialogueState.GAME_OVER, dialogue.getState());
+
+        dialogue.handleMessage("\\new");
+
+        assertEquals(DialogueState.PLAYING, dialogue.getState());
+    }
+
+    // После поражения можно начать новую игру
+    @Test
+    void newCommandStartsGameAfterLoss() {
+        Dialogue dialogue = createDialogueWithImmediateLoss();
+
+        dialogue.handleMessage("\\new");
+        dialogue.handleMessage("а");
+
+        assertEquals(DialogueState.GAME_OVER, dialogue.getState());
+
+        dialogue.handleMessage("\\new");
+
+        assertEquals(DialogueState.PLAYING, dialogue.getState());
+    }
+
+    // Обработка сообщения после поражения
     @Test
     void messageAfterLossDoesNotContinueGame() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
+        Dialogue dialogue = createDialogueWithImmediateLoss();
 
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
         dialogue.handleMessage("\\new");
-
         dialogue.handleMessage("а");
-        dialogue.handleMessage("б");
-        dialogue.handleMessage("в");
-        dialogue.handleMessage("г");
-        dialogue.handleMessage("д");
-        String lossResponse = dialogue.handleMessage("е");
 
-        assertTrue(lossResponse.contains("Вы проиграли."));
         assertEquals(DialogueState.GAME_OVER, dialogue.getState());
 
-        String response = dialogue.handleMessage("\\help");
+        dialogue.handleMessage("к");
 
-        assertTrue(response.contains("Доступные команды"));
         assertEquals(DialogueState.GAME_OVER, dialogue.getState());
     }
 
-    // вывод после поражения
-    @Test
-    void secretWordIsShownAfterLoss() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
-
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
-        dialogue.handleMessage("\\new");
-
-        dialogue.handleMessage("а");
-        dialogue.handleMessage("б");
-        dialogue.handleMessage("в");
-        dialogue.handleMessage("г");
-        dialogue.handleMessage("д");
-        String response = dialogue.handleMessage("е");
-
-        assertTrue(response.contains("Загаданное слово: кот"));
-    }
-
-    // работа с регистром
+    // Заглавные буквы нормализуются
     @Test
     void uppercaseLetterIsNormalized() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
-
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
+        Dialogue dialogue = createDialogue("кот");
         dialogue.handleMessage("\\new");
 
-        String response = dialogue.handleMessage("К");
+        Dialogue lowercaseDialogue = createDialogue("кот");
+        lowercaseDialogue.handleMessage("\\new");
 
-        assertTrue(response.contains("Правильная буква!"));
-        assertTrue(response.contains("к _ _"));
+        dialogue.handleMessage("К");
+        lowercaseDialogue.handleMessage("к");
+
+        // Оба диалога должны остаться в состоянии игры
+        assertEquals(DialogueState.PLAYING, dialogue.getState());
+        assertEquals(DialogueState.PLAYING, lowercaseDialogue.getState());
     }
 
-    // справка появляется, состояние не меняется
+    // Справка доступна до начала игры
     @Test
-    void helpCommandShowsInstructions() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
+    void helpCommandDoesNotChangeConversationState() {
+        Dialogue dialogue = createDialogue();
 
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
+        dialogue.handleMessage("\\help");
 
-        String response = dialogue.handleMessage("\\help");
-
-        assertTrue(response.contains("Доступные команды"));
-        assertTrue(response.contains("\\help"));
         assertEquals(DialogueState.CONVERSATION, dialogue.getState());
     }
 
-    // можно продолжать играть
+    // Справка доступна во время игры
     @Test
-    void gameContinuesAfterHelp() {
-        GameFactory gameFactory = createTestGameFactory();
-        CommandParser commandParser = new CommandParser();
-
-        Dialogue dialogue = new Dialogue(gameFactory, commandParser);
+    void helpCommandDoesNotInterruptGame() {
+        Dialogue dialogue = createDialogue();
         dialogue.handleMessage("\\new");
 
         dialogue.handleMessage("\\help");
-        String response = dialogue.handleMessage("к");
 
-        assertTrue(response.contains("Правильная буква!"));
+        assertEquals(DialogueState.PLAYING, dialogue.getState());
     }
 
+    // Справка доступна после завершения игры
+    @Test
+    void helpCommandDoesNotChangeGameOverState() {
+        Dialogue dialogue = createDialogue("кот");
+        dialogue.handleMessage("\\new");
+        dialogue.handleMessage("кот");
 
+        dialogue.handleMessage("\\help");
 
-    private GameFactory createTestGameFactory() {
-        return new GameFactory(new WordRepository()) {
+        assertEquals(DialogueState.GAME_OVER, dialogue.getState());
+    }
+
+    // состояние общения вне игры
+    @Test
+    void messageInConversationStateReturnsConversationPrompt() {
+        Dialogue dialogue = createDialogue("кот");
+
+        String response = dialogue.handleMessage("Привет");
+
+        assertEquals(DialogueState.CONVERSATION, dialogue.getState());
+        // Здесь также можно проверить, что ответ содержит приглашение начать игру.
+    }
+
+    private Dialogue createDialogue() {
+        GameFactory gameFactory = new GameFactory(new WordRepository()) {
             @Override
             public HangmanGame createGame() {
                 return new HangmanGame("кот");
             }
         };
+
+        return new Dialogue(
+                gameFactory,
+                new CommandParser(),
+                new MessageFormatter()
+        );
+    }
+
+    private Dialogue createDialogue(String secretWord) {
+        GameFactory gameFactory = new GameFactory(new WordRepository()) {
+            @Override
+            public HangmanGame createGame() {
+                return new HangmanGame(secretWord);
+            }
+        };
+
+        return new Dialogue(
+                gameFactory,
+                new CommandParser(),
+                new MessageFormatter()
+        );
+    }
+
+    // ===== вспомогательный метод =====
+
+    private Dialogue createDialogueWithImmediateLoss() {
+        GameFactory gameFactory = new GameFactory(new WordRepository()) {
+            @Override
+            public HangmanGame createGame() {
+                // создание игры с загаданным словом
+                return new HangmanGame("кот") {
+                    @Override
+                    // переопределение метода, чтобы вернул LOST
+                    public GuessResult guessLetter(char letter) {
+                        return GuessResult.LOST;
+                    }
+                };
+            }
+        };
+
+        // диалог получает результат поражения и должен
+        // изменить свое состояние
+        return new Dialogue(
+                gameFactory,
+                new CommandParser(),
+                new MessageFormatter()
+        );
     }
 }

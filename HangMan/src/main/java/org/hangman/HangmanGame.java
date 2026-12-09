@@ -12,11 +12,23 @@ public class HangmanGame {
     private final String secretWord;
     private final Set<Character> usedLetters = new HashSet<>();
     private int mistakes = 0;
-    private final int maxMistakes = 6;
+    private static final int DEFAULT_MAX_MISTAKES = 6;
+    private final int maxMistakes;
     private GameState state = GameState.IN_PROGRESS;
 
     public HangmanGame(String secretWord) {
+        this(secretWord, DEFAULT_MAX_MISTAKES);
+    }
+
+    public HangmanGame(String secretWord, int maxMistakes) {
+        if (maxMistakes <= 0) {
+            throw new IllegalArgumentException(
+                    "Количество ошибок должно быть положительным"
+            );
+        }
+
         this.secretWord = secretWord;
+        this.maxMistakes = maxMistakes;
     }
 
     public GuessResult guessLetter(char letter){
@@ -126,6 +138,8 @@ public class HangmanGame {
     public GameState getState(){
         return state;
     }
+
+    public int getMaxMistakes() {return maxMistakes;}
 }
 
 

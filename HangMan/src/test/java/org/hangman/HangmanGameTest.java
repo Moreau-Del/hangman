@@ -2,6 +2,7 @@ package org.hangman;
 
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class HangmanGameTest {
 
@@ -85,18 +86,15 @@ public class HangmanGameTest {
 
     @Test
     void maxMistakesReached() {
-        HangmanGame game = new HangmanGame("кот");
+        HangmanGame game = new HangmanGame("кот", 3);
 
         game.guessLetter('а');
         game.guessLetter('б');
-        game.guessLetter('в');
-        game.guessLetter('г');
-        game.guessLetter('д');
-        GuessResult result = game.guessLetter('е');
+        GuessResult result = game.guessLetter('в');
 
         assertEquals(GuessResult.LOST, result);
         assertEquals(GameState.LOST, game.getState());
-        assertEquals(6, game.getMistakes());
+        assertEquals(3, game.getMistakes());
     }
 
     @Test
@@ -117,18 +115,14 @@ public class HangmanGameTest {
         assertEquals(mistakesAfterWin, wonGame.getMistakes());
 
         // Сценарий LOST
-        HangmanGame lostGame = new HangmanGame("кот");
+        HangmanGame lostGame = new HangmanGame("кот", 2);
 
         lostGame.guessLetter('а');
         lostGame.guessLetter('б');
-        lostGame.guessLetter('в');
-        lostGame.guessLetter('г');
-        lostGame.guessLetter('д');
-        lostGame.guessLetter('е');
 
         int mistakesAfterLoss = lostGame.getMistakes();
 
-        GuessResult resultAfterLoss = lostGame.guessLetter('ж');
+        GuessResult resultAfterLoss = lostGame.guessLetter('в');
 
         assertEquals(GuessResult.LOST, resultAfterLoss);
         assertEquals(GameState.LOST, lostGame.getState());
@@ -161,18 +155,15 @@ public class HangmanGameTest {
 
     @Test
     void maxMistakesWithLettersAndWords() {
-        HangmanGame game = new HangmanGame("кот");
+        HangmanGame game = new HangmanGame("кот", 3);
 
         game.guessLetter('а');   // 1-я ошибка
         game.guessWord("дом");   // 2-я ошибка
-        game.guessLetter('б');   // 3-я ошибка
-        game.guessWord("лес");   // 4-я ошибка
-        game.guessLetter('в');   // 5-я ошибка
 
-        GuessResult result = game.guessWord("мир"); // 6-я ошибка
+        GuessResult result = game.guessLetter('б'); // 3-я ошибка
 
         assertEquals(GuessResult.LOST, result);
-        assertEquals(6, game.getMistakes());
+        assertEquals(3, game.getMistakes());
         assertEquals(GameState.LOST, game.getState());
     }
 
@@ -192,14 +183,10 @@ public class HangmanGameTest {
         assertEquals(mistakesAfterWin, wonGame.getMistakes());
 
         // Сценарий LOST
-        HangmanGame lostGame = new HangmanGame("кот");
+        HangmanGame lostGame = new HangmanGame("кот", 2);
 
         lostGame.guessWord("дом");
         lostGame.guessWord("лес");
-        lostGame.guessWord("мир");
-        lostGame.guessWord("сыр");
-        lostGame.guessWord("мак");
-        lostGame.guessWord("лук");
 
         int mistakesAfterLoss = lostGame.getMistakes();
 
@@ -265,19 +252,51 @@ public class HangmanGameTest {
 
     @Test
     void losingGameScenario() {
-        HangmanGame game = new HangmanGame("корова");
+        HangmanGame game = new HangmanGame("корова", 3);
 
         game.guessLetter('о');       // правильная буква
         game.guessLetter('м');       // 1 ошибка
         game.guessLetter('б');       // 2
-        game.guessWord("собака");    // 3
-        game.guessLetter('д');       // 4
-        game.guessWord("машина");    // 5
-        GuessResult result = game.guessLetter('е'); // 6 → поражение
+        GuessResult result = game.guessWord("собака"); // 3 → поражение
+
+        assertEquals(GuessResult.LOST, result);
+        assertEquals(GameState.LOST, game.getState());
+        assertEquals(3, game.getMistakes());
+        assertEquals("_ о _ о _ _", game.getMaskedWord());
+    }
+
+    // ===== Дефолтный сценарий =====
+
+    @Test
+    void defaultMaxMistakesIsSix() {
+        HangmanGame game = new HangmanGame("кот");
+
+        game.guessLetter('а');
+        game.guessLetter('б');
+        game.guessLetter('в');
+        game.guessLetter('г');
+        game.guessLetter('д');
+
+        assertEquals(GameState.IN_PROGRESS, game.getState());
+        assertEquals(5, game.getMistakes());
+
+        GuessResult result = game.guessLetter('е');
 
         assertEquals(GuessResult.LOST, result);
         assertEquals(GameState.LOST, game.getState());
         assertEquals(6, game.getMistakes());
-        assertEquals("_ о _ о _ _", game.getMaskedWord());
+    }
+
+    @Test
+    void constructorRejectsNonPositiveMaxMistakes() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new HangmanGame("кот", 0)
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new HangmanGame("кот", -1)
+        );
     }
 }
