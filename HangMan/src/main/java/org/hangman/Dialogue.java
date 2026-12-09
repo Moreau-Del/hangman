@@ -6,28 +6,32 @@ public class Dialogue {
     private HangmanGame currentGame;
     private DialogueState state;
     private final CommandParser commandParser;
+    private final MessageFormatter messageFormatter;
 
-    public Dialogue(GameFactory gameFactory, CommandParser commandParser) {
+    public Dialogue(
+            GameFactory gameFactory,
+            CommandParser commandParser,
+            MessageFormatter messageFormatter
+    ) {
         this.gameFactory = gameFactory;
         this.commandParser = commandParser;
+        this.messageFormatter = messageFormatter;
         this.state = DialogueState.CONVERSATION;
     }
 
     public String start() {
-        return "Добро пожаловать в игру «Виселица»!" +
-                "\nВведите \\new, чтобы начать новую игру." +
-                "\nВведите \\help для получения справки.";
+        return messageFormatter.formatWelcomeMessage();
     }
 
-    public DialogueState getState() {
+    public synchronized DialogueState getState() {
         return state;
     }
 
-    public String handleMessage(String message) {
+    public synchronized String handleMessage(String message) {
         Command command = commandParser.parse(message);
 
         if (command == Command.HELP) {
-            return createHelpMessage();
+            return messageFormatter.formatHelpMessage();
         }
 
         if (command == Command.NEW) {
@@ -35,27 +39,28 @@ public class Dialogue {
                     state == DialogueState.GAME_OVER) {
 
                 startNewGame();
-                return createGameState() +
-                        "\nВведите букву или слово:\n";
+                return messageFormatter.formatNewGameResponse(createGameState());
             }
 
             if (state == DialogueState.PLAYING) {
-                return "Завершите текущую игру, чтобы начать новую.";
+                return messageFormatter.formatNewGameNotAllowedMessage();
             }
         }
 
         switch (state) {
             case CONVERSATION:
-                return handleConversationMessage(message);
+                return handleConversationMessage();
 
             case PLAYING:
                 return handleGameMessage(message);
 
             case GAME_OVER:
-                return handleGameOverMessage(message);
+                return handleGameOverMessage();
         }
 
-        throw new IllegalStateException("Неизвестное состояние диалога");
+        throw new IllegalStateException(
+                "Неизвестное состояние диалога: " + state
+        );
     }
 
     private UserInput processInput(String input) {
@@ -81,49 +86,14 @@ public class Dialogue {
         return InputType.INVALID;
     }
 
-    private String createResponse(GuessResult result, InputType type) {
-        switch (result) {
-            case CORRECT:
-                return "Правильная буква!";
-
-            case INCORRECT:
-                if (type == InputType.LETTER) {
-                    return "Неверная буква.";
-                } else {
-                    return "Неверное слово.";
-                }
-
-            case ALREADY_USED:
-                return "Эта буква уже использовалась.";
-
-            case WON:
-                return "Поздравляем! Вы победили!";
-
-            case LOST:
-                return "Вы проиграли.";
-        }
-
-        return "";
-    }
-
     private String createGameState() {
-        if (currentGame.getState() == GameState.LOST) {
-            return "Загаданное слово: " + currentGame.getSecretWord() +
-                    "\nОшибки: " + currentGame.getMistakes() + "/6";
-        }
-
-        return "Слово: " + currentGame.getMaskedWord() +
-                "\nОшибки: " + currentGame.getMistakes() + "/6";
-    }
-
-    private String createHelpMessage() {
-        return """
-            Доступные команды:
-            \\help — показать справку.
-            
-            Введите одну букву, чтобы угадать её,
-            или введите слово целиком.
-            """;
+        return messageFormatter.formatGameState(
+                currentGame.getState(),
+                currentGame.getMaskedWord(),
+                currentGame.getSecretWord(),
+                currentGame.getMistakes(),
+                currentGame.getMaxMistakes()
+        );
     }
 
     private void startNewGame() {
@@ -131,8 +101,8 @@ public class Dialogue {
         state = DialogueState.PLAYING;
     }
 
-    private String handleConversationMessage(String message) {
-        return "Введите \\new, чтобы начать новую игру.";
+    private String handleConversationMessage() {
+        return messageFormatter.formatConversationPrompt();
     }
 
     private String handleGameMessage(String message) {
@@ -141,7 +111,7 @@ public class Dialogue {
         String response;
 
         if (input.type() == InputType.INVALID) {
-            response = "Некорректный ввод. Введите букву или слово.";
+            response = messageFormatter.formatInvalidInputMessage();
         } else {
             GuessResult result;
 
@@ -151,17 +121,17 @@ public class Dialogue {
                 result = currentGame.guessWord(input.value());
             }
 
-            response = createResponse(result, input.type());
+            response = messageFormatter.formatGuessResult(result, input.type());
 
             if (result == GuessResult.WON || result == GuessResult.LOST) {
                 state = DialogueState.GAME_OVER;
             }
         }
 
-        return response + "\n" + createGameState();
+        return messageFormatter.formatGameResponse(response, createGameState());
     }
 
-    private String handleGameOverMessage(String message) {
-        return "Игра завершена. Введите \\new, чтобы начать новую игру.";
+    private String handleGameOverMessage() {
+        return messageFormatter.formatGameOverMessage();
     }
 }
